@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f2f2f2">
+  <title>Три способа спрятать трафик — TLS, WireGuard и Tor</title>
+  <meta name="description" content="Понятное объяснение TLS 1.3, WireGuard и Tor: сначала на пальцах, потом с техническими подробностями. Три чёрно-белые рисованные гифки.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111111'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='42' font-weight='700' text-anchor='middle' fill='%23f2f2f2'%3E3%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Перейти к тексту</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="#top" aria-label="Блокнот, наверх">
+        <span class="brand-mark" aria-hidden="true">Б</span>
+        <span class="brand-text">БЛОКНОТ<small>заметки о сетях</small></span>
+      </a>
+      <nav class="topnav" aria-label="Содержание">
+        <a href="#tls">TLS</a>
+        <a href="#wireguard">WireGuard</a>
+        <a href="#tor">Tor</a>
+        <a href="#vybor">Что выбрать</a>
+        <a class="nav-md" href="article.md">article.md</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Заметка № 3 · шифрование трафика</p>
+        <h1 id="hero-title">Три способа<br><mark>спрятать</mark> трафик</h1>
+        <p class="deck">TLS, WireGuard и Tor: сначала на пальцах, потом — с ключами, счётчиками и ячейками. Без неона, без «магии» и без обещаний полной анонимности.</p>
+        <p class="meta"><span>30 декабря 2026</span><span>≈ 24 минуты</span><span>3 гифки</span></p>
+      </div>
+
+      <aside class="index-card" aria-label="Содержание заметки">
+        <span class="tape" aria-hidden="true"></span>
+        <p class="card-kicker">В этой заметке</p>
+        <ol class="card-list">
+          <li><span class="card-num">01</span><span class="card-name">TLS 1.3</span><span class="card-role">замок</span></li>
+          <li><span class="card-num">02</span><span class="card-name">WireGuard</span><span class="card-role">туннель</span></li>
+          <li><span class="card-num">03</span><span class="card-name">Tor</span><span class="card-role">луковица</span></li>
+          <li><span class="card-num">04</span><span class="card-name">Что выбрать</span><span class="card-role">практика</span></li>
+        </ol>
+        <p class="card-foot">3 гифки · 0 цвета</p>
+      </aside>
+    </section>
+
+    <div class="wrap article">
+
+      <section class="intro prose" aria-label="Вступление">
+        <p class="lead">Есть три вопроса, которые обычно возникают, когда речь заходит о шифровании трафика. Почему браузер показывает замок, а провайдер всё равно знает, на какой сайт вы зашли? Чем WireGuard лучше OpenVPN? И правда ли, что Tor — это «просто медленный VPN»?</p>
+
+        <p>Общее у трёх систем только одно: они прячут байты от посторонних глаз. Задачи у них разные. TLS защищает разговор с конкретным сайтом. WireGuard строит частную сеть поверх чужой. Tor прячет сам факт того, кто с кем разговаривает.</p>
+
+        <p>Сначала — короткие ответы и картинки. Ниже, в блоках «Если копать глубже», — технические подробности для тех, кто уже знает, что такое AEAD, DH и handshake. Их можно пропускать без потери сюжета.</p>
+      </section>
+
+      <section class="table-block" aria-labelledby="table-title">
+        <h2 class="minor-h" id="table-title">Сначала главное</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Система</th>
+                <th scope="col">Что защищает</th>
+                <th scope="col">Кто чего не знает</th>
+                <th scope="col">Что всё равно видно</th>
+                <th scope="col">Где встречается</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">TLS 1.3</th>
+                <td>Содержимое и целостность соединения с сервером</td>
+                <td>Сеть не видит запросы, ответы и заголовки</td>
+                <td>IP сервера, SNI (без ECH), объём и время</td>
+                <td>HTTPS, QUIC, API, почта</td>
+              </tr>
+              <tr>
+                <th scope="row">WireGuard</th>
+                <td>IP-трафик между двумя пирами</td>
+                <td>Сеть не видит ваши внутренние адреса и содержимое</td>
+                <td>Адрес VPN-сервера, объём и время; сам сервер видит ваши адреса</td>
+                <td>Личный VPN, роутеры, mesh, доступ к дому</td>
+              </tr>
+              <tr>
+                <th scope="row">Tor</th>
+                <td>Маршрут: кто с кем и куда</td>
+                <td>Ни один узел по отдельности не знает маршрут целиком</td>
+                <td>Guard видит ваш IP, Exit — сайт и открытый HTTP, объём и время</td>
+                <td>Tor Browser, onion-сервисы, обход цензуры</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-caption">Таблица 1. Если совсем нет времени читать дальше — начните отсюда, но детали важнее.</p>
+      </section>
+
+      <div class="howto" role="note" aria-label="Как читать заметку">
+        <div class="howto-col">
+          <span class="howto-label">На пальцах</span>
+          <p>Без формул. Достаточно помнить, что ключи есть у обеих сторон, а посредник не должен понимать, что именно происходит.</p>
+        </div>
+        <div class="howto-col">
+          <span class="howto-label">Если копать глубже</span>
+          <p>Для тех, кто в теме. Формулы, размеры пакетов и места, где красивые схемы обычно ломаются. Можно пропускать.</p>
+        </div>
+      </div>
+
+      <!-- ============================== TLS ============================== -->
+      <section class="proto" id="tls" aria-labelledby="tls-title">
+        <header class="proto-head">
+          <div class="proto-num" aria-hidden="true">01</div>
+          <div class="proto-title">
+            <p class="eyebrow">TLS 1.3 · HTTPS, QUIC, API</p>
+            <h2 id="tls-title">TLS 1.3: замок, сертификат и общий секрет</h2>
+            <p class="dek">Тот самый замочек в адресной строке. Сам по себе он ничего не шифрует — это индикатор, что рукопожатие прошло и браузер доволен сертификатом.</p>
+          </div>
+        </header>
+
+        <figure class="plate">
+          <div class="plate-frame">
+            <img src="gifs/tls.gif" width="1000" height="640" loading="eager" alt="Чёрно-белая рисованная гифка: клиент и сервер обмениваются сообщениями ClientHello, ServerHello, сертификатом, подписью и Finished. Замок в центре закрывается, затем в обе стороны идут шифрованные блоки.">
+          </div>
+          <figcaption><span class="fig-label">Рис. 1</span> Полное рукопожатие TLS 1.3: один RTT, три стрелки и замок. <span class="fig-meta">9,6 с · зациклено</span> <a href="gifs/tls.gif" target="_blank" rel="noopener">открыть гифку</a></figcaption>
+        </figure>
+
+        <h3 class="level">На пальцах</h3>
+
+        <div class="prose">
+          <p>Когда вы открываете <code>https://…</code>, браузер и сервер сначала не передают друг другу пароли и страницы. Они договариваются о шифре. В TLS 1.3 на это уходит один круг по сети: клиент шлёт <em>ClientHello</em> со своим временным публичным ключом, сервер отвечает своим ключом, сертификатом, подписью и сообщением <em>Finished</em>, а клиент всё проверяет и отправляет своё <em>Finished</em>.</p>
+
+          <p>Сертификат здесь — как паспорт, а не как замок. Он говорит: «этот публичный ключ действительно принадлежит <em>example.com</em>», а цепочка до центра сертификации подтверждает, что паспорт не нарисован в подворотне. Но шифрует не сертификат. Секрет появляется из обмена временными ключами: у клиента и сервера получается одно и то же число, которое никогда не едет по проводу.</p>
+
+          <p>Временные ключи — важная деталь. Они живут один сеанс и потом выбрасываются. Если завтра у сервера украдут долгосрочный приватный ключ, вчерашний трафик всё равно не расшифровать: для каждой сессии был свой эфемерный секрет. Это называется <strong>forward secrecy</strong>.</p>
+
+          <p>Чего TLS не скрывает? Что вы вообще подключились к такому-то IP и когда. Имя сайта в SNI тоже обычно видно сети, если не включён ECH. Содержимое HTTP-запроса, куки и заголовки для провайдера закрыты, а вот сам факт визита — нет. Замок защищает разговор, но не делает вас невидимым.</p>
+        </div>
+
+        <aside class="pencil-note">
+          Замок в строке браузера — это не «сайт хороший». Это «сертификат сошёлся, ключи согласованы, целостность проверяется». Фишинг тоже может быть с замком.
+        </aside>
+
+        <section class="deep" aria-labelledby="tls-deep">
+          <div class="deep-top">
+            <h3 id="tls-deep">Если копать глубже</h3>
+            <p class="deep-tags">key schedule · AEAD · 0-RTT · ECH · QUIC</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>1. Что именно летит в рукопожатии</h4>
+            <p><code>ClientHello</code>: версия, случайные байты, список cipher suites, <code>key_share</code> (обычно X25519 или secp256r1), алгоритмы подписи, SNI, ALPN. Клиент уже угадывает группу и кладёт публичный ключ сразу — поэтому полное рукопожатие укладывается в 1-RTT. Сервер выбирает параметры, отвечает <code>ServerHello</code> со своим <code>key_share</code>, а затем одним зашифрованным полётом отправляет <code>EncryptedExtensions</code>, <code>Certificate</code> (или <code>CertificateRequest</code>), <code>CertificateVerify</code> и <code>Finished</code>.</p>
+            <p><code>CertificateVerify</code> — подпись приватным ключом сертификата над хэшем транскрипта с контекстной строкой. <code>Finished</code> — это <code>HMAC(finished_key, transcript_hash)</code>. Клиент проверяет цепочку, имя, подпись, <code>Finished</code> сервера, отправляет своё <code>Finished</code> — и только после этого идут прикладные данные.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>2. Один секрет из двух временных ключей</h4>
+            <p>Клиент генерирует пару <code>(a, A = aG)</code>, сервер — <code>(b, B = bG)</code>, где <code>G</code> — базовая точка X25519 или P-256. По сети едут только <code>A</code> и <code>B</code>. Обе стороны считают <code>abG</code>: клиент как <code>aB</code>, сервер как <code>bA</code>. Приватные <code>a</code> и <code>b</code> не покидают машины.</p>
+            <p>Дальше в дело вступает HKDF. Из общего секрета, PSK (если сессия возобновляется) и хэша транскрипта выводятся ключи рукопожатия, <code>master secret</code>, ключи прикладного трафика для каждого направления и секреты для resumption и exporter. Подмена любого байта рукопожатия меняет транскрипт — и ключи перестают сходиться.</p>
+            <pre class="formula"><code>early_secret     = HKDF-Extract(0, PSK или 0)
+handshake_secret = HKDF-Extract(Derive-Secret(early_secret, "derived"), ECDHE)
+master_secret    = HKDF-Extract(Derive-Secret(handshake_secret, "derived"), 0)
+
+client_ap_secret = Derive-Secret(master_secret, "c ap traffic", transcript_hash)
+server_ap_secret = Derive-Secret(master_secret, "s ap traffic", transcript_hash)</code></pre>
+            <p class="fine">Схема упрощена; полные метки и порядок — в RFC 8446, §7.1. <code>Derive-Secret</code> здесь — это <code>HKDF-Expand-Label</code> с хэшем транскрипта в качестве контекста.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>3. Только AEAD и никаких сюрпризов</h4>
+            <p>На вебе у TLS 1.3 три рабочих набора: <code>TLS_AES_128_GCM_SHA256</code>, <code>TLS_AES_256_GCM_SHA384</code> и <code>TLS_CHACHA20_POLY1305_SHA256</code>. В RFC есть ещё два CCM-варианта для слабых устройств, но в браузерах они не используются. В каждом наборе AEAD, а хэш для HKDF привязан к набору. RSA key exchange, CBC-режимы, RC4, сжатие и renegotiation убраны; (EC)DHE и PSK — единственные способы договориться о ключе.</p>
+            <p>Запись выглядит так: заголовок (тип, устаревшая версия, длина), шифртекст и тег. Nonce — это IV, сложенный по XOR с неявным номером записи; сам номер по проводу не передаётся. AAD — заголовок записи.</p>
+            <pre class="formula"><code>nonce      = iv XOR padded_sequence_number
+aad        = opaque_type || legacy_record_version || length
+ciphertext = AEAD-Seal(key, nonce, plaintext, aad) || tag</code></pre>
+            <p>Лимит открытого текста в записи — <code>2^14</code> байт; паддинг разрешён. У направлений отдельные ключи и отдельные последовательности. При смене ключа через <code>KeyUpdate</code> старые ключи затираются.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>4. 0-RTT: быстро, но с оговоркой</h4>
+            <p>При возобновлении сессии клиент получает PSK в <code>NewSessionTicket</code>. С ним можно отправить <em>early data</em> (0-RTT) в первом же полёте. Плата — риск повтора: злоумышленник может записать early data и отправить её серверу ещё раз, а клиент не узнает, принял ли сервер первый экземпляр. Поэтому 0-RTT годится для идемпотентных запросов вроде <code>GET</code>, но не для «перевести деньги». Серверу нужна защита от повторов; в кластере это отдельная головная боль.</p>
+            <p>Возобновление с (EC)DHE (<code>psk_dhe_ke</code>) сохраняет forward secrecy для новых ключей. Чистый PSK без DHE — исключение, которое лучше не выбирать.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>5. SNI, ECH и QUIC</h4>
+            <p>Без ECH имя сайта в <code>ClientHello</code> видно сети. ECH шифрует <code>ClientHello</code> вместе с SNI с помощью HPKE-ключа, который клиент берёт из HTTPS-записи DNS. Нужны поддержка сервера, DNS и осторожность с privacy-последствиями; это не «TLS 2.0» и пока не универсальная история.</p>
+            <p>QUIC (RFC 9000) несёт TLS 1.3 не поверх TCP, а внутри своих пакетов: рукопожатие TLS становится частью QUIC-handshake, а записи — QUIC CRYPTO- и 1-RTT-пакетами. Плюсы — меньше задержек на установку и миграция соединения при смене сети. AES-GCM и ChaCha20-Poly1305 там те же. В случае обычного HTTPS поверх TCP к задержке добавляется ещё один RTT на TCP-рукопожатие.</p>
+          </div>
+        </section>
+
+        <p class="takeaway"><strong>Запомнить</strong> Сертификат отвечает на вопрос «кто ты». ECDHE — «какой у нас общий секрет». AEAD — «не подменил ли кто байты».</p>
+      </section>
+
+      <div class="divider" aria-hidden="true"><span>*</span><span>*</span><span>*</span></div>
+
+      <!-- ============================== WireGuard ============================== -->
+      <section class="proto" id="wireguard" aria-labelledby="wg-title">
+        <header class="proto-head">
+          <div class="proto-num" aria-hidden="true">02</div>
+          <div class="proto-title">
+            <p class="eyebrow">WireGuard · VPN · UDP 51820</p>
+            <h2 id="wg-title">WireGuard: два ключа, один круг, никаких сертификатов</h2>
+            <p class="dek">VPN-протокол, который помещается в голове целиком. Без согласования шифров, без центра сертификации и с очень коротким рукопожатием.</p>
+          </div>
+        </header>
+
+        <figure class="plate">
+          <div class="plate-frame">
+            <img src="gifs/wireguard.gif" width="1000" height="640" loading="lazy" alt="Чёрно-белая рисованная гифка: два пира, A и B, соединены трубой UDP 51820. Через неё проходят сообщения msg1 и msg2, затем зашифрованные IP-пакеты со счётчиками. У пира A адрес меняется с Wi-Fi на LTE, у пира B обновляется endpoint.">
+          </div>
+          <figcaption><span class="fig-label">Рис. 2</span> Рукопожатие WireGuard, поток данных и смена endpoint. <span class="fig-meta">9,6 с · зациклено</span> <a href="gifs/wireguard.gif" target="_blank" rel="noopener">открыть гифку</a></figcaption>
+        </figure>
+
+        <h3 class="level">На пальцах</h3>
+
+        <div class="prose">
+          <p>WireGuard — это не «ещё один посредник в интернете», а способ соединить две машины в частную сеть поверх обычного UDP. На каждой стороне заранее есть свой приватный и чужой публичный ключ: их обычно прописывают в конфиге или сканируют QR-кодом. Сертификатов и удостоверяющих центров нет: если вы знаете публичный ключ пира, вы уже знаете, с кем говорите.</p>
+
+          <p>Рукопожатие занимает один round-trip. Инициатор шлёт <em>msg1</em>: свой временный публичный ключ, зашифрованный статический ключ и зашифрованную метку времени. Сервер проверяет, что метка новее предыдущей (защита от повтора), и отвечает <em>msg2</em>: временный публичный ключ и пустой зашифрованный блок. После этого обе стороны выводят одинаковые ключи для трафика. Всё: <em>msg1</em> — 148 байт, <em>msg2</em> — 92 байта.</p>
+
+          <p>Дальше каждый внутренний IP-пакет заворачивается в ChaCha20-Poly1305. У пакета есть счётчик; получатель помнит окно последних счётчиков и выбрасывает повторы. Ключи обновляются примерно каждые две минуты, чтобы даже украденный ключ не жил вечно. Снаружи виден только UDP-пакет до VPN-сервера: адрес, размер и время.</p>
+
+          <p>Отдельная прелесть — <strong>roaming</strong>. WireGuard не привязывает сессию к IP-адресу и порту. Если вы перешли с Wi-Fi на LTE и пакет с тем же ключом и валидным счётчиком пришёл с нового адреса, сервер просто запоминает новый endpoint. А списки <code>AllowedIPs</code> работают как маршрутизация и одновременно как фейс-контроль: пакет с внутренним адресом не от того пира, которому этот адрес разрешён, будет выброшен.</p>
+
+          <p>WireGuard ничего не скрывает от VPN-сервера. Он не анонимизирует, не прячет ваши DNS-запросы от выбранного сервера и не заменяет HTTPS. Это быстрый и простой туннель, а не маскировка.</p>
+        </div>
+
+        <aside class="pencil-note">
+          Главная идея WireGuard: меньше движущихся частей. Один набор алгоритмов, один формат рукопожатия, одна таблица разрешённых адресов.
+        </aside>
+
+        <section class="deep" aria-labelledby="wg-deep">
+          <div class="deep-top">
+            <h3 id="wg-deep">Если копать глубже</h3>
+            <p class="deep-tags">Noise IK · X25519 · BLAKE2s · cookies · AllowedIPs</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>1. Шум, но не тот, что в наушниках</h4>
+            <p>Протокол — конкретный экземпляр Noise: <code>Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s</code>. <code>IK</code> значит, что инициатор уже знает статический публичный ключ ответчика; <code>psk2</code> — что в рукопожатие подмешивается опциональный 32-байтный preshared key (если он не задан, используется 32 нулевых байта); дальше — Curve25519 (X25519), ChaCha20-Poly1305 и BLAKE2s. Никакого согласования алгоритмов: набор фиксирован, поэтому downgrade-атакам негде развернуться.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>2. msg1 и msg2 в байтах</h4>
+            <p><code>msg1</code> — 148 байт: <code>type(1) + reserved(3) + sender_index(4) + ephemeral(32) + encrypted_static(48) + encrypted_timestamp(28) + mac1(16) + mac2(16)</code>. Внутри зашифрованы статический публичный ключ инициатора и метка TAI64N (12 байт). <code>msg2</code> — 92 байта: <code>type(1) + reserved(3) + sender_index(4) + receiver_index(4) + ephemeral(32) + encrypted_nothing(16) + mac1(16) + mac2(16)</code>.</p>
+            <p>Индексы <code>sender_index</code> и <code>receiver_index</code> — это не ключи, а 32-битные метки для демультиплексирования пиров. <code>mac1</code> считается keyed BLAKE2s от публичного ключа получателя и отсекает случайный мусор. Если сервер под нагрузкой, он вместо рукопожатия присылает 64-байтный cookie reply: <code>type(4) + receiver_index(4) + nonce(24) + encrypted_cookie(32)</code>. Cookie — это MAC от IP-адреса отправителя с секретом сервера, который меняется каждые две минуты; без валидного <code>mac2</code> с этой cookie сервер дорогую DH-операцию не запускает.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>3. Как выводятся ключи</h4>
+            <p>В рукопожатии смешиваются четыре результата DH: <code>es = DH(e_i, s_r)</code>, <code>ss = DH(s_i, s_r)</code>, <code>ee = DH(e_i, e_r)</code>, <code>se = DH(s_i, e_r)</code>, а также PSK. Цепочка ключей строится на HMAC-BLAKE2s; из неё получаются пары ключей для каждого направления. Инициатор и ответчик получают зеркальные наборы: что один шифрует ключом отправки, другой расшифровывает ключом приёма. Временные ключи дают forward secrecy: украденный сегодня статический ключ не откроет записанные вчера сессии.</p>
+            <p class="fine">В терминах Noise: <code>es</code> и <code>se</code> — это эфемерный ключ инициатора со статическим ключом ответчика и наоборот; <code>ee</code> — эфемерный с эфемерным; <code>ss</code> — статический со статическим.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>4. Транспортный пакет</h4>
+            <p>После рукопожатия данные выглядят так: <code>type(1) + reserved(3) + receiver_index(4) + counter(8) + ciphertext + tag(16)</code>. Заголовок и тег — 32 байта накладных расходов; с внешним IPv4 (20 байт) и UDP (8 байт) это 60 байт, с IPv6 — 80. Внутри — обычный IP-пакет, добитый нулями до кратности 16 байтам перед шифрованием.</p>
+            <pre class="formula"><code>data     = type=4 || receiver_index || counter || AEAD_Seal(payload) || tag
+nonce    = 4 нулевых байта || counter (64 бита, little-endian)
+overhead = 4 + 4 + 8 + 16 = 32 байта</code></pre>
+            <p>Poly1305 проверяет целостность; пакеты с повтором или слишком старым счётчиком отбрасываются скользящим окном (RFC 6479). В оригинальной реализации окно — примерно 2000 последних значений, а проверка тега идёт до обновления окна.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>5. AllowedIPs, endpoint и ротация</h4>
+            <p><code>AllowedIPs</code> — это одновременно cryptokey routing и фильтр на входе. Исходящий пакет ищет пира по самому длинному совпадению префикса; входящий после расшифровки проверяется, что его source IP входит в разрешённые для этого пира. Только после успешной проверки обновляется endpoint. Ре-ключ запускается после 120 секунд или <code>2^60</code> сообщений; после 180 секунд или <code>2^64 − 17</code> сообщений старый ключ отвергается. Цифры — для оригинальной реализации WireGuard; в форках они могут отличаться.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>6. Где границы</h4>
+            <p>PSK не делает рукопожатие постквантовым: X25519 остаётся, а PSK — просто дополнительный симметричный секрет, полезный, если его раздают по отдельному каналу. Компрометация статического ключа позволяет выдать себя за пира в новых сессиях; forward secrecy защищает прошлое, но не будущее. И WireGuard не прячет метаданные: VPN-сервер видит, куда вы ходите, а ваш провайдер — что вы ходите на VPN-сервер.</p>
+          </div>
+        </section>
+
+        <p class="takeaway"><strong>Запомнить</strong> WireGuard хорош там, где обе стороны уже доверяют друг другу и нужен дешёвый, быстрый и понятный туннель.</p>
+      </section>
+
+      <div class="divider" aria-hidden="true"><span>*</span><span>*</span><span>*</span></div>
+
+      <!-- ============================== Tor ============================== -->
+      <section class="proto" id="tor" aria-labelledby="tor-title">
+        <header class="proto-head">
+          <div class="proto-num" aria-hidden="true">03</div>
+          <div class="proto-title">
+            <p class="eyebrow">Tor · onion routing · анонимность</p>
+            <h2 id="tor-title">Tor: три узла, три слоя и ни одного всезнающего</h2>
+            <p class="dek">Не «медленный VPN», а распределённая попытка разорвать связь между «кто вы» и «куда вы идёте».</p>
+          </div>
+        </header>
+
+        <figure class="plate">
+          <div class="plate-frame">
+            <img src="gifs/tor.gif" width="1000" height="640" loading="lazy" alt="Чёрно-белая рисованная гифка: пакет из трёх вложенных слоёв K1, K2 и K3 проходит через Guard, Middle и Exit. На каждом узле внешний слой снимается; на выходе остаётся открытый GET /, а ответ возвращается в новых слоях.">
+          </div>
+          <figcaption><span class="fig-label">Рис. 3</span> Цепь из трёх реле: как снимаются и надеваются слои. <span class="fig-meta">10,9 с · зациклено</span> <a href="gifs/tor.gif" target="_blank" rel="noopener">открыть гифку</a></figcaption>
+        </figure>
+
+        <h3 class="level">На пальцах</h3>
+
+        <div class="prose">
+          <p>Tor — это сеть добровольных реле, через которые клиент проводит трафик цепочкой из трёх узлов: <strong>Guard</strong> (вход), <strong>Middle</strong> и <strong>Exit</strong> (выход). С каждым узлом клиент договаривается о своём ключе. Когда пакет уходит в сеть, он завёрнут трижды: внешний слой знает только Guard, под ним — слой для Middle, в самом низу — для Exit. Удобно думать про три вложенных конверта.</p>
+
+          <p>Guard снимает внешний слой и видит, что дальше идёт шифрованный свёрток для Middle. Он знает ваш IP, но не знает, куда вы идёте. Middle снимает свой слой и видит только соседей по цепи. Exit снимает последний слой и получает обычный запрос к сайту: он видит, куда вы идёте и что именно просите, если это открытый HTTP. Зато кто вы, Exit не знает — для него вы растворяетесь среди всех, кто пользуется этим выходом.</p>
+
+          <p>Поэтому Tor и HTTPS нужны вместе. Tor прячет вашу личность от сайта и вашу цель от Guard, а TLS не даёт Exit прочитать или подменить содержимое. Сам по себе Tor трафик на выходе не шифрует: старый HTTP через Exit видит и может править любой желающий.</p>
+
+          <p>С VPN сравнение простое. VPN — это один туннель до одного провайдера, который видит всё; вы просто меняете того, кому доверяете. Tor распределяет знание между тремя независимыми узлами и вдобавок прячет ваш адрес от сайта. Плата — скорость: три прыжка, фиксированные ячейки, накладные расходы. И это не абсолютная анонимность: если вы залогинились в почту или скачали файл с уникальным именем, никакие три узла не помогут.</p>
+        </div>
+
+        <aside class="pencil-note">
+          Tor — это не «шифрование сайта». Это про то, чтобы ни один узел по отдельности не знал одновременно, кто вы и куда вы идёте.
+        </aside>
+
+        <section class="deep" aria-labelledby="tor-deep">
+          <div class="deep-top">
+            <h3 id="tor-deep">Если копать глубже</h3>
+            <p class="deep-tags">ntor · 514 байт · AES-CTR · onion v3 · threat model</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>1. Кто такие эти ваши реле</h4>
+            <p>Список реле и их флаги (Guard, Exit, Fast, Stable, Valid, Running) собирается в подписанный консенсус директорий-авторитетами. Клиент скачивает его и выбирает цепь по весам пропускной способности; Exit дополнительно должен разрешать нужный порт в exit policy. Входной Guard браузер держит долго (persistent entry guards), чтобы снизить шанс, что противник со временем окажется одновременно на входе и на выходе. В Tor Browser есть дополнительная защита vanguards. Это не паранойя ради паранойи, а ответ на атаку «злой Guard + злой Exit».</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>2. Как строится цепь</h4>
+            <p>Цепь собирается телескопически. Клиент отправляет Guard’у <code>CREATE2</code> с ntor-рукопожатием на Curve25519 (в нём участвуют идентификатор узла и его onion-ключ), получает <code>CREATED2</code> и общие ключи первого хопа. Затем через уже готовый хоп уходит <code>EXTEND2</code> ко второму реле, потом к третьему. В итоге у клиента есть свой набор ключей <code>Kf/Kb</code> для каждого узла: для трафика наружу и обратно. Соединения между узлами и от клиента к Guard защищены TLS; onion-слои лежат внутри.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>3. Ячейки, а не пакеты</h4>
+            <p>Данные внутри цепи едут в ячейках фиксированного размера. В современных звеньях ячейка — 514 байт: заголовок с <code>CircID</code> и командой плюс 509 байт полезной нагрузки (для отдельных variable-length команд бывает иначе). Relay-ячейка внутри несёт команду, <code>StreamID</code>, 4-байтный digest и до 498 байт данных; остальное добивается паддингом. Шифрование слоя — AES-CTR (по умолчанию 128-битный ключ; AES-256 тоже предусмотрен). Ключи потоковые, поэтому шифртекст неотличим от случайного, а получатель понимает, что ячейка предназначена ему, по rolling digest.</p>
+            <pre class="formula"><code>клиент:  Enc(K1, Enc(K2, Enc(K3, данные)))
+Guard:   Dec(K1) → Enc(K2, Enc(K3, данные))
+Middle:  Dec(K2) → Enc(K3, данные)
+Exit:    Dec(K3) → данные</code></pre>
+            <p>Фиксированный размер сам по себе не побеждает анализ трафика, но убирает самый грубый признак — зависимость размера от содержимого. Политики паддинга и circuit padding дополнительно сглаживают тайминги. Flow-control окна (<code>SENDME</code>) не дают одному потоку забить всю цепь.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>4. Onion-сервисы: без Exit и без публичного IP</h4>
+            <p>У v3-onion адрес — это 56 символов base32: публичный ключ Ed25519 (32 байта), контрольная сумма (2 байта) и версия (1 байт). Сервис не публикует свой IP: он заранее строит несколько introduction-цепочек и публикует дескриптор с адресами introduction points в распределённом hash-кольце. Клиент выбирает introduction point, просит его передать сервису <code>INTRODUCE</code> с rendezvous-cookie, а затем обе стороны независимо строят цепи к одной rendezvous-точке и встречаются там. Публичный Exit в этой схеме не участвует; цепь получается длиннее, а доверия к одному узлу — не больше.</p>
+          </div>
+
+          <div class="deep-item">
+            <h4>5. Где Tor не всесилен</h4>
+            <ul class="tight">
+              <li><strong>Глобальный пассивный наблюдатель</strong>, который видит ваш трафик и трафик Exit, может коррелировать объём и тайминги. Tor не решает эту задачу полностью; противник уровня государства с массовым сбором — вне модели «по умолчанию».</li>
+              <li><strong>Злой Exit</strong> видит и может менять открытый HTTP; HTTPS обязателен. Скомпрометированный сайт или вредоносное ПО на устройстве тоже вне игры.</li>
+              <li><strong>Анализ отпечатков сайтов</strong> по трафику и фингерпринтинг браузера — отдельная гонка вооружений; Tor Browser отвечает letterboxing’ом, единым набором настроек и предупреждениями.</li>
+              <li><strong>Блокировки.</strong> Если Tor заблокирован, используют мосты и pluggable transports (obfs4, Snowflake, WebTunnel и другие). Они маскируют соединение с Guard’ом, но не добавляют анонимности сами по себе.</li>
+            </ul>
+          </div>
+        </section>
+
+        <p class="takeaway"><strong>Запомнить</strong> Tor даёт анонимность не потому, что «сильно шифрует», а потому что ни один узел не держит в голове весь маршрут. Как только вы сами рассказываете миру, кто вы, магия заканчивается.</p>
+      </section>
+
+      <div class="divider" aria-hidden="true"><span>*</span><span>*</span><span>*</span></div>
+
+      <!-- ============================== Выбор ============================== -->
+      <section class="proto" id="vybor" aria-labelledby="vybor-title">
+        <header class="proto-head">
+          <div class="proto-num" aria-hidden="true">04</div>
+          <div class="proto-title">
+            <p class="eyebrow">Практика · без веры в серебряную пулю</p>
+            <h2 id="vybor-title">Что выбрать под свою задачу</h2>
+            <p class="dek">Короткая версия: TLS — всем и всегда, WireGuard — чтобы попасть в свою сеть, Tor — чтобы спрятать личность. Всё вместе — когда нужно и то, и другое.</p>
+          </div>
+        </header>
+
+        <div class="picks">
+          <article class="pick">
+            <p class="pick-kicker">01 · TLS</p>
+            <h3>Открываете сайт или API</h3>
+            <p>Включите HTTPS и HSTS, следите за сертификатами, не отключайте проверку цепочки. TLS не спрячет от провайдера сам факт визита, зато не даст прочитать или подменить содержимое.</p>
+          </article>
+          <article class="pick">
+            <p class="pick-kicker">02 · WireGuard</p>
+            <h3>Нужна своя сеть через интернет</h3>
+            <p>Домой, в офис, на VPS, на роутер. Поднимайте туннель до машины, которой доверяете. Публичные «бесплатные VPN» не стоит использовать как средство анонимности: они видят ваш трафик. Приватные ключи храните как пароли.</p>
+          </article>
+          <article class="pick">
+            <p class="pick-kicker">03 · Tor</p>
+            <h3>Нужно скрыть, кто вы и куда идёте</h3>
+            <p>Tor Browser, HTTPS, минимум логинов и расширений. Помните, что Exit видит открытый HTTP, а глобальный наблюдатель может считать тайминги. Для обхода блокировок — мосты, а не «ещё один VPN».</p>
+          </article>
+        </div>
+
+        <div class="prose after-picks">
+          <p>Комбинации тоже возможны, но они не дают суперсилы. VPN перед Tor прячет ваш домашний IP от Guard’а, но VPN-провайдер видит, что вы ходите в Tor, и растёт задержка. VPN после Tor даёт сайту адрес VPN, но Exit по-прежнему видит, куда вы идёте, а VPN-сервер — что вы пришли из Tor. В обоих случаях вы не отменяете доверие, а перекладываете его. Сначала решите, от кого именно прячетесь, потом выбирайте схему.</p>
+
+          <h3 class="sub-h" id="notdo">Чего не делает ни одна из трёх</h3>
+          <ul class="cross-list">
+            <li><strong>Не защищает от вредоноса или фишинга на вашем устройстве.</strong> Если ключи утекают с машины, протокол уже не поможет.</li>
+            <li><strong>Не скрывает факт сетевой активности.</strong> Объём, время, сам факт подключения к VPN или Tor обычно видны. Tor прячет цель, но не обязательно сам факт использования Tor.</li>
+            <li><strong>Не делает вас анонимным автоматически.</strong> TLS и WireGuard привязаны к ключам, IP и аккаунтам; Tor помогает, но требует дисциплины.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="sources-block" aria-labelledby="sources-title">
+        <h2 class="minor-h" id="sources-title">Что почитать первоисточники</h2>
+        <ol class="sources">
+          <li>
+            <span class="src-num">01</span>
+            <div><a href="https://datatracker.ietf.org/doc/html/rfc8446" target="_blank" rel="noopener">RFC 8446 — The Transport Layer Security (TLS) Protocol Version 1.3</a><p>Спецификация со всеми сообщениями, key schedule и правилами обработки ошибок. Если сомневаетесь в деталях — читайте раздел 7.</p></div>
+          </li>
+          <li>
+            <span class="src-num">02</span>
+            <div><a href="https://tls13.xargs.org/" target="_blank" rel="noopener">The Illustrated TLS 1.3 Connection</a><p>Пошаговый разбор реального рукопожатия с байтами и картинками. Лучший способ увидеть, как теория выглядит в дампе.</p></div>
+          </li>
+          <li>
+            <span class="src-num">03</span>
+            <div><a href="https://www.wireguard.com/protocol/" target="_blank" rel="noopener">WireGuard: Protocol &amp; Cryptography</a><p>Официальное описание сообщений, ключей, cookie и таймеров. Рядом лежит и технический whitepaper.</p></div>
+          </li>
+          <li>
+            <span class="src-num">04</span>
+            <div><a href="https://www.wireguard.com/papers/wireguard.pdf" target="_blank" rel="noopener">WireGuard: Next Generation Kernel Network Tunnel (PDF)</a><p>Статья с моделью угроз, разбором Noise IK и обоснованием того, почему набор алгоритмов зафиксирован.</p></div>
+          </li>
+          <li>
+            <span class="src-num">05</span>
+            <div><a href="https://spec.torproject.org/" target="_blank" rel="noopener">Tor Specifications</a><p>Формальное описание ячеек, цепей, ntor, onion-сервисов и padding’а. Начинать удобнее с tor-spec.</p></div>
+          </li>
+          <li>
+            <span class="src-num">06</span>
+            <div><a href="https://support.torproject.org/about/" target="_blank" rel="noopener">Tor Project Support: About Tor</a><p>Короткие ответы про то, как устроен Tor, чем он не является и какие у него ограничения.</p></div>
+          </li>
+        </ol>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="foot-left">
+        <p class="foot-brand">БЛОКНОТ <span>/ заметка № 3</span></p>
+        <p class="foot-note">Чёрно-белая заметка о шифровании трафика. Без неона, стоковых картинок и магического мышления.</p>
+        <p class="foot-up"><a href="#top">Наверх ↑</a></p>
+      </div>
+      <div class="foot-right">
+        <p>Шрифты: PT Serif, PT Sans, PT Mono, Neucha — все под OFL.</p>
+        <p>Гифки: 1000×640, 20 fps, только оттенки серого. Открываются в отдельном файле.</p>
+        <p>Текст в Markdown: <a href="article.md">article.md</a>. Исходники гифок: <code>src/</code>.</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
