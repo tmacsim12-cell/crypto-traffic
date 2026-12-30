@@ -4,7 +4,8 @@
 
 ХАБЫ: Информационная безопасность, Сетевые технологии
 ТЕГИ: TLS, WireGuard, Tor, шифрование, VPN, HTTPS, сеть, криптография
-ОБЛОЖКА: https://tmacsim12-cell.github.io/crypto-traffic/gifs/tor.png
+ОБЛОЖКА: https://tmacsim12-cell.github.io/crypto-traffic/cover.png
+(локальный файл: cover.png, 1200×630 — рекомендуемый размер обложки Хабра)
 ФОРМАТ: статья (не туториал)
 
 Картинки подтягиваются с GitHub Pages. Если редактор Хабрa не загрузит их
