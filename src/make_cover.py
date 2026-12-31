@@ -39,10 +39,6 @@ def build() -> "object":
     c.rect(26, 22, 1174, 608, r=16, fill=None, ink=26, width=2.6, seed=900, wobble=1.1)
     c.rect(36, 32, 1164, 598, r=10, fill=None, ink=175, width=1.2, seed=901, wobble=0.7)
 
-    # --- верхняя строка и штамп -------------------------------------------
-    c.text(58, 46, "БЛОКНОТ  /  ОБЛОЖКА СТАТЬИ  ·  № 3", kind="mono", size=15, ink=120)
-    c.stamp(1094, 56, "0 ЦВЕТА", angle=5, ink=42, size=16, pad_x=11, pad_y=5)
-
     # --- заголовок в две строки, по центру ---------------------------------
     size = 96
     w_sp = text_width("спрятать", "hand", size)
@@ -50,8 +46,8 @@ def build() -> "object":
     gap = 26
     x_block = (1200 + 12 - w_sp - gap - w_tr) / 2  # 12 — левый выступ плашки
 
-    y1 = 74
-    y2 = y1 + round(size * 1.27)  # 196
+    y1 = 54
+    y2 = y1 + round(size * 1.27)  # 176
 
     c.text(600, y1, "Три способа", kind="hand", size=size, ink=20, anchor="ma")
     # «спрятать» — белым на чёрной плашке, как mark на странице
